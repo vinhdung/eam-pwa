@@ -13,6 +13,9 @@ export function MorePage() {
   const nav = useNavigate();
   return (
     <Page title="Thêm" large>
+      <Section title="Danh mục">
+        <Row left={<span>🏭</span>} title="Danh mục xưởng" onClick={() => nav('/workshops')} />
+      </Section>
       <Section title="Phân tích">
         <Row left={<span>📊</span>} title="KPI: MTBF, MTTR, Availability, chi phí" onClick={() => nav('/kpi')} />
         <Row left={<span>⏱</span>} title="OEE dây chuyền" onClick={() => nav('/oee')} />

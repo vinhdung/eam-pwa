@@ -7,7 +7,7 @@ import { checkPin, checkRecovery, hasPin, makeRecoveryCode, setPin } from './lib
 import { pmDue, daysFromToday } from './lib/util';
 import { QrScanner } from './components/widgets';
 import Dashboard from './pages/Dashboard';
-import { AssetsPage, AssetDetail, AssetForm } from './pages/Assets';
+import { AssetsPage, AssetDetail, AssetForm, WorkshopsPage } from './pages/Assets';
 import { WorkPage, PmPlanForm, PmPlanDetail, PmExecute, WoForm } from './pages/Work';
 import { PartsPage, PartForm, PartDetail } from './pages/Parts';
 import { MorePage, KpiPage, OeePage } from './pages/Kpi';
@@ -335,6 +335,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/assets" element={<AssetsPage />} />
+          <Route path="/workshops" element={<WorkshopsPage />} />
           <Route path="/assets/new" element={<AssetForm />} />
           <Route path="/assets/:id" element={<AssetDetail />} />
           <Route path="/assets/:id/edit" element={<AssetForm />} />

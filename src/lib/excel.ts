@@ -118,7 +118,7 @@ const date = (s: string) => {
 };
 
 // ---------- Templates ----------
-export const ASSET_HEADERS = ['Cấp', 'Mã', 'Tên', 'Mã cấp trên', 'Loại', 'Hãng', 'Model', 'Serial', 'Năm SX', 'Ngày đưa vào SD', 'Cấp chất lượng', 'Trạng thái', 'Vị trí', 'Giờ VH/ngày', 'Giờ chạy', 'Nghiêm ngặt ATLĐ', 'Nhóm ATLĐ', 'Số đăng ký', 'Thông số', 'Ghi chú'];
+export const ASSET_HEADERS = ['Cấp', 'Mã', 'Tên', 'Mã xưởng', 'Mã cấp trên', 'Loại', 'Hãng', 'Model', 'Serial', 'Năm SX', 'Ngày đưa vào SD', 'Cấp chất lượng', 'Trạng thái', 'Vị trí', 'Giờ VH/ngày', 'Giờ chạy', 'Nghiêm ngặt ATLĐ', 'Nhóm ATLĐ', 'Số đăng ký', 'Thông số', 'Ghi chú'];
 export const PART_HEADERS = ['Mã', 'Tên', 'Thông số', 'ĐVT', 'Hãng', 'Nhà cung cấp', 'Tồn kho', 'Tối thiểu', 'Đơn giá', 'Vị trí', 'Chiến lược', 'Thời gian mua (ngày)', 'Ghi chú'];
 export const ACC_HEADERS = ['Mã thiết bị', 'Mã phụ kiện', 'Tên phụ kiện', 'ĐVT', 'SL biên bản', 'SL thực có', 'Tình trạng', 'Nơi cất giữ', 'Ghi chú'];
 export const BOM_HEADERS = ['Mã thiết bị', 'Mã phụ tùng', 'Định mức', 'Ghi chú'];
@@ -134,7 +134,7 @@ export async function downloadTemplate() {
         { 'Cấp': 'Dây chuyền', 'Mã': 'X1-L1', 'Tên': 'Dây chuyền lưu hóa 1', 'Mã cấp trên': 'X1', 'Trạng thái': 'Đang chạy' },
         { 'Cấp': 'Thiết bị', 'Mã': 'X1-L1-EP01', 'Tên': 'Máy ép lưu hóa 250T', 'Mã cấp trên': 'X1-L1', 'Loại': 'Máy ép lưu hóa', 'Hãng': '', 'Năm SX': 2015, 'Cấp chất lượng': 2, 'Trạng thái': 'Đang chạy', 'Giờ VH/ngày': 16, 'Nghiêm ngặt ATLĐ': '', 'Thông số': 'PLC Mitsubishi FX5U, servo…' },
         { 'Cấp': 'Cụm', 'Mã': 'X1-L1-EP01-TL', 'Tên': 'Cụm thủy lực', 'Mã cấp trên': 'X1-L1-EP01', 'Trạng thái': 'Đang chạy' },
-        { 'Cấp': 'Thiết bị', 'Mã': 'X1-NK01', 'Tên': 'Máy nén khí trục vít 37kW', 'Mã cấp trên': 'X1', 'Cấp chất lượng': 2, 'Trạng thái': 'Đang chạy', 'Nghiêm ngặt ATLĐ': 'x', 'Nhóm ATLĐ': 'Máy nén khí', 'Số đăng ký': '' }
+        { 'Cấp': 'Thiết bị', 'Mã': 'X1-NK01', 'Tên': 'Máy nén khí trục vít 37kW', 'Mã xưởng': 'X1', 'Cấp chất lượng': 2, 'Trạng thái': 'Đang chạy', 'Nghiêm ngặt ATLĐ': 'x', 'Nhóm ATLĐ': 'Máy nén khí', 'Số đăng ký': '' }
       ]
     },
     { name: 'Phụ tùng', headers: PART_HEADERS, rows: [{ 'Mã': 'PT-0001', 'Tên': 'Gioăng xi lanh thủy lực', 'ĐVT': 'bộ', 'Tồn kho': 4, 'Tối thiểu': 2, 'Đơn giá': 350000, 'Chiến lược': '' }] },
@@ -177,7 +177,7 @@ export async function importAssets(rows: Record<string, string>[]): Promise<Impo
     const name = pick(r, 'Tên');
     if (!code || !name) { res.errors.push(`Dòng ${i + 2}: thiếu mã hoặc tên`); continue; }
     if (!level) { res.errors.push(`Dòng ${i + 2}: cột Cấp không hợp lệ (Xưởng/Dây chuyền/Thiết bị/Cụm)`); continue; }
-    const pcode = pick(r, 'Mã cấp trên').toUpperCase();
+    const pcode = (pick(r, 'Mã cấp trên') || (level > 1 ? pick(r, 'Mã xưởng') : '')).toUpperCase();
     let parentId: number | null = null;
     if (pcode) {
       const p = await db.assets.where('code').equals(pcode).first();
@@ -330,12 +330,18 @@ export async function exportFullReport() {
   const A = new Map(assets.map((a) => [a.id!, a]));
   const P = new Map(parts.map((p) => [p.id!, p]));
   const code = (id: number | null | undefined) => (id != null ? A.get(id)?.code || '' : '');
+  const rootWs = (a: Asset) => {
+    let cur: Asset | undefined = a;
+    let g = 0;
+    while (cur && cur.level !== 1 && g++ < 10) cur = cur.parentId != null ? A.get(cur.parentId) : undefined;
+    return cur?.level === 1 ? cur.id! : null;
+  };
   await exportSheets('bao-cao-thiet-bi', [
     {
       name: 'Thiết bị',
       headers: ASSET_HEADERS,
       rows: assets.map((a) => ({
-        'Cấp': LEVEL_NAMES[a.level], 'Mã': a.code, 'Tên': a.name, 'Mã cấp trên': code(a.parentId), 'Loại': a.category, 'Hãng': a.manufacturer, 'Model': a.model,
+        'Cấp': LEVEL_NAMES[a.level], 'Mã': a.code, 'Tên': a.name, 'Mã xưởng': a.level > 1 ? code(rootWs(a)) : '', 'Mã cấp trên': code(a.parentId), 'Loại': a.category, 'Hãng': a.manufacturer, 'Model': a.model,
         'Serial': a.serial, 'Năm SX': a.year, 'Ngày đưa vào SD': a.commissionDate, 'Cấp chất lượng': a.qualityLevel, 'Trạng thái': STATUS_NAMES[a.status], 'Vị trí': a.location,
         'Giờ VH/ngày': a.hoursPerDay, 'Giờ chạy': a.runHours, 'Nghiêm ngặt ATLĐ': a.strict ? 'x' : '', 'Nhóm ATLĐ': a.strictGroup, 'Số đăng ký': a.registrationNo, 'Thông số': a.specs, 'Ghi chú': a.notes
       }))

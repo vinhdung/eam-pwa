@@ -26,6 +26,8 @@ export interface Asset {
   year?: string;
   commissionDate?: string;
   location?: string;
+  manager?: string; // người phụ trách (xưởng)
+  phone?: string;
   status: AssetStatus;
   qualityLevel?: number; // 1..5
   specs?: string;

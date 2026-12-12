@@ -97,6 +97,11 @@ export function AssetsPage() {
           ))}
         </div>
       )}
+      {!parentAsset && !searching && (
+        <div className="group" style={{ marginBottom: 12 }}>
+          <Row left={<LevelIcon level={1} />} title="Danh mục xưởng" sub="Thêm, sửa xưởng và người phụ trách" onClick={() => nav('/workshops')} />
+        </div>
+      )}
       {parentAsset && !searching && (
         <div className="group" style={{ marginBottom: 12 }}>
           <Row title={`Mở hồ sơ ${LEVEL_NAMES[parentAsset.level].toLowerCase()} "${parentAsset.name}"`} left={<LevelIcon level={parentAsset.level} />} onClick={() => nav(`/assets/${parentAsset.id}`)} />
@@ -147,6 +152,8 @@ export function AssetForm() {
   const nav = useNavigate();
   const s = useSettings();
   const people = useLiveQuery(() => db.people.toArray(), []) || [];
+  const all = useLiveQuery(() => db.assets.toArray(), []) || [];
+  const [newWs, setNewWs] = useState<{ code: string; name: string } | null>(null);
   const [a, setA] = useState<Asset | null>(null);
   const [toast, setToast] = useToast();
   useEffect(() => {
@@ -174,8 +181,28 @@ export function AssetForm() {
   if (!a) return <Page title="…" back children={null} />;
   const set = (p: Partial<Asset>) => setA({ ...a, ...p });
   const isEquip = a.level >= 3;
+  const byId = new Map(all.map((x) => [x.id!, x]));
+  const rootOf = (pid: number | null | undefined) => {
+    let cur = pid ?? null;
+    let g = 0;
+    while (cur != null && g++ < 10) {
+      const x = byId.get(cur);
+      if (!x) return null;
+      if (x.level === 1) return x.id!;
+      cur = x.parentId;
+    }
+    return null;
+  };
+  const workshops = all.filter((x) => x.level === 1).sort((x, y) => x.code.localeCompare(y.code, 'vi', { numeric: true }));
+  const wsId = rootOf(a.parentId);
+  const inWs = (x: Asset) => wsId != null && rootOf(x.id) === wsId;
+  const parentChoices = all
+    .filter((x) => x.id !== a.id && x.level > 1 && x.level < a.level && inWs(x) && (a.level !== 3 || x.level === 2) && (a.level !== 4 || x.level === 3))
+    .sort((x, y) => x.code.localeCompare(y.code, 'vi', { numeric: true }));
   const save = async () => {
     if (!a.code.trim() || !a.name.trim()) return setToast('Cần nhập mã và tên');
+    if (a.level > 1 && wsId == null) return setToast('Chọn xưởng chủ quản');
+    if (a.level === 4 && byId.get(a.parentId!)?.level !== 3) return setToast('Chọn thiết bị chứa cụm này');
     const dup = await db.assets.where('code').equals(a.code.trim()).first();
     if (dup && dup.id !== a.id) return setToast('Mã đã tồn tại');
     const rec = { ...a, code: a.code.trim(), name: a.name.trim(), updatedAt: now() };
@@ -205,8 +232,36 @@ export function AssetForm() {
           </select>
         </Field>
         {a.level > 1 && (
-          <Field label="Thuộc">
-            <AssetSelect value={a.parentId} onChange={(v) => set({ parentId: v })} levels={([1, 2, 3] as Level[]).filter((l) => l < a.level)} placeholder="(Không thuộc cấp nào)" exclude={a.id} />
+          <Field label="Xưởng chủ quản">
+            <select
+              value={wsId ?? ''}
+              onChange={(e) => {
+                if (e.target.value === '__new') return setNewWs({ code: '', name: '' });
+                const w = e.target.value ? Number(e.target.value) : null;
+                const ws = w != null ? byId.get(w) : undefined;
+                set({ parentId: w, location: a.location || ws?.location });
+              }}
+            >
+              <option value="">— Chọn xưởng —</option>
+              {workshops.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.code} · {w.name}
+                </option>
+              ))}
+              <option value="__new">＋ Tạo xưởng mới…</option>
+            </select>
+          </Field>
+        )}
+        {a.level > 2 && wsId != null && (
+          <Field label={a.level === 3 ? 'Thuộc dây chuyền (để trống nếu thiết bị độc lập)' : 'Thuộc thiết bị'}>
+            <select value={a.parentId !== wsId ? a.parentId ?? '' : ''} onChange={(e) => set({ parentId: e.target.value ? Number(e.target.value) : wsId })}>
+              <option value="">{a.level === 3 ? '— Trực thuộc xưởng —' : '— Chọn thiết bị —'}</option>
+              {parentChoices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.code} · {x.name}
+                </option>
+              ))}
+            </select>
           </Field>
         )}
         <Field label="Mã (dùng cho tem QR)">
@@ -215,6 +270,16 @@ export function AssetForm() {
         <Field label="Tên">
           <input value={a.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
+        {a.level === 1 && (
+          <div className="two">
+            <Field label="Quản đốc / người phụ trách">
+              <input value={a.manager || ''} onChange={(e) => set({ manager: e.target.value })} />
+            </Field>
+            <Field label="Điện thoại nội bộ">
+              <input value={a.phone || ''} inputMode="tel" onChange={(e) => set({ phone: e.target.value })} />
+            </Field>
+          </div>
+        )}
         <Field label="Trạng thái">
           <select value={a.status} onChange={(e) => set({ status: e.target.value as AssetStatus })}>
             {Object.entries(STATUS_NAMES).map(([k, v]) => (
@@ -339,6 +404,34 @@ export function AssetForm() {
           <textarea value={a.notes || ''} onChange={(e) => set({ notes: e.target.value })} />
         </Field>
       </Section>
+      <Sheet open={!!newWs} onClose={() => setNewWs(null)} title="Tạo xưởng mới">
+        {newWs && (
+          <>
+            <div className="group">
+              <Field label="Mã xưởng">
+                <input value={newWs.code} autoFocus autoCapitalize="characters" onChange={(e) => setNewWs({ ...newWs, code: e.target.value.toUpperCase() })} placeholder="VD: X1" />
+              </Field>
+              <Field label="Tên xưởng">
+                <input value={newWs.name} onChange={(e) => setNewWs({ ...newWs, name: e.target.value })} />
+              </Field>
+            </div>
+            <button
+              className="btn block"
+              style={{ marginTop: 14 }}
+              onClick={async () => {
+                const code = newWs.code.trim();
+                if (!code || !newWs.name.trim()) return;
+                if (await db.assets.where('code').equals(code).first()) return alert('Mã đã tồn tại');
+                const wid = await db.assets.add({ level: 1, parentId: null, code, name: newWs.name.trim(), status: 'running', createdAt: now(), updatedAt: now() });
+                set({ parentId: wid });
+                setNewWs(null);
+              }}
+            >
+              Tạo và chọn
+            </button>
+          </>
+        )}
+      </Sheet>
       <button className="btn block" onClick={save}>
         Lưu
       </button>
@@ -484,6 +577,7 @@ function InfoTab({ a, childCount }: { a: Asset; childCount: number }) {
           {a.year && (<><dt>Năm SX</dt><dd>{a.year}</dd></>)}
           {a.commissionDate && (<><dt>Đưa vào SD</dt><dd>{fmtDate(a.commissionDate)}</dd></>)}
           {a.location && (<><dt>Vị trí</dt><dd>{a.location}</dd></>)}
+          {a.manager && (<><dt>Phụ trách</dt><dd>{a.manager}{a.phone ? ` · ${a.phone}` : ''}</dd></>)}
           {a.runHours != null && (<><dt>Giờ chạy</dt><dd>{fmtNum(a.runHours)} h ({fmtDate(a.runHoursAt)})</dd></>)}
           {a.hoursPerDay != null && (<><dt>Giờ VH kế hoạch</dt><dd>{a.hoursPerDay} h/ngày</dd></>)}
           {a.strict && (<><dt>Nhóm ATLĐ</dt><dd>{a.strictGroup || '—'}</dd><dt>Số đăng ký</dt><dd>{a.registrationNo || '—'}</dd></>)}
@@ -898,5 +992,140 @@ function QualityTab({ a }: { a: Asset }) {
         </button>
       </Sheet>
     </>
+  );
+}
+
+// ===================== Workshop catalog =====================
+export function WorkshopsPage() {
+  const nav = useNavigate();
+  const all = useLiveQuery(() => db.assets.toArray(), []) || [];
+  const [edit, setEdit] = useState<Asset | null>(null);
+  const [toast, setToast] = useToast();
+  const stats = useMemo(() => {
+    const byId = new Map(all.map((x) => [x.id!, x]));
+    const root = (x: Asset) => {
+      let cur: Asset | undefined = x;
+      let g = 0;
+      while (cur && cur.level !== 1 && g++ < 10) cur = cur.parentId != null ? byId.get(cur.parentId) : undefined;
+      return cur?.level === 1 ? cur.id! : null;
+    };
+    const m = new Map<number, { lines: number; equip: number; broken: number; strict: number }>();
+    for (const x of all) {
+      if (x.level === 1) continue;
+      const r = root(x);
+      if (r == null) continue;
+      const s = m.get(r) || { lines: 0, equip: 0, broken: 0, strict: 0 };
+      if (x.level === 2) s.lines++;
+      if (x.level === 3 && x.status !== 'retired') {
+        s.equip++;
+        if (x.status === 'broken' || x.status === 'stopped') s.broken++;
+        if (x.strict) s.strict++;
+      }
+      m.set(r, s);
+    }
+    return m;
+  }, [all]);
+  const workshops = all.filter((x) => x.level === 1).sort((x, y) => x.code.localeCompare(y.code, 'vi', { numeric: true }));
+  const blank = (): Asset => ({ level: 1, parentId: null, code: '', name: '', status: 'running', createdAt: now(), updatedAt: now() });
+  const save = async () => {
+    if (!edit) return;
+    const code = edit.code.trim();
+    if (!code || !edit.name.trim()) return setToast('Nhập mã và tên xưởng');
+    const dup = await db.assets.where('code').equals(code).first();
+    if (dup && dup.id !== edit.id) return setToast('Mã đã tồn tại');
+    await db.assets.put({ ...edit, code, name: edit.name.trim(), updatedAt: now() });
+    setEdit(null);
+  };
+  return (
+    <Page title="Danh mục xưởng" back right={<button className="icon-btn" onClick={() => setEdit(blank())}>＋</button>}>
+      {toast}
+      <div className="group">
+        {workshops.map((w) => {
+          const s = stats.get(w.id!) || { lines: 0, equip: 0, broken: 0, strict: 0 };
+          return (
+            <Row
+              key={w.id}
+              left={<LevelIcon level={1} />}
+              title={`${w.code} · ${w.name}`}
+              sub={
+                <>
+                  {s.lines} dây chuyền · {s.equip} thiết bị
+                  {s.broken ? <span className="danger"> · {s.broken} hỏng</span> : null}
+                  {s.strict ? ` · ${s.strict} nghiêm ngặt` : ''}
+                  {w.manager ? ` · ${w.manager}` : ''}
+                </>
+              }
+              onClick={() => setEdit(w)}
+            />
+          );
+        })}
+        {!workshops.length && <Empty>Chưa có xưởng. Bấm ＋ để tạo xưởng đầu tiên.</Empty>}
+      </div>
+      <button className="btn block" style={{ marginTop: 14 }} onClick={() => setEdit(blank())}>
+        ＋ Thêm xưởng
+      </button>
+      <div className="section-foot">Khi khai báo dây chuyền, thiết bị, anh chọn “Xưởng chủ quản” từ danh mục này.</div>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Sửa xưởng' : 'Thêm xưởng'}>
+        {edit && (
+          <>
+            <div className="group">
+              <div className="two">
+                <Field label="Mã xưởng">
+                  <input value={edit.code} autoCapitalize="characters" onChange={(e) => setEdit({ ...edit, code: e.target.value.toUpperCase() })} placeholder="VD: X1" />
+                </Field>
+                <Field label="Trạng thái">
+                  <select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value as AssetStatus })}>
+                    <option value="running">Đang hoạt động</option>
+                    <option value="stopped">Tạm ngừng</option>
+                    <option value="retired">Giải thể</option>
+                  </select>
+                </Field>
+              </div>
+              <Field label="Tên xưởng">
+                <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+              </Field>
+              <div className="two">
+                <Field label="Quản đốc / người phụ trách">
+                  <input value={edit.manager || ''} onChange={(e) => setEdit({ ...edit, manager: e.target.value })} />
+                </Field>
+                <Field label="Điện thoại nội bộ">
+                  <input value={edit.phone || ''} inputMode="tel" onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />
+                </Field>
+              </div>
+              <Field label="Vị trí">
+                <input value={edit.location || ''} onChange={(e) => setEdit({ ...edit, location: e.target.value })} />
+              </Field>
+              <Field label="Ghi chú">
+                <input value={edit.notes || ''} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
+              </Field>
+            </div>
+            <div className="btn-row">
+              {edit.id && (
+                <button className="btn gray" onClick={() => nav(`/assets?parent=${edit.id}`)}>
+                  Xem thiết bị
+                </button>
+              )}
+              <button className="btn" onClick={save}>
+                Lưu
+              </button>
+            </div>
+            {edit.id && (
+              <button
+                className="btn block red"
+                onClick={async () => {
+                  const s = stats.get(edit.id!);
+                  if (s && (s.lines || s.equip)) return alert(`Xưởng đang quản lý ${s.lines} dây chuyền, ${s.equip} thiết bị. Chuyển thiết bị sang xưởng khác hoặc chọn trạng thái “Giải thể” thay vì xóa.`);
+                  if (!confirm('Xóa xưởng này?')) return;
+                  await deleteAssetCascade(edit.id!);
+                  setEdit(null);
+                }}
+              >
+                Xóa xưởng
+              </button>
+            )}
+          </>
+        )}
+      </Sheet>
+    </Page>
   );
 }
