@@ -13,6 +13,7 @@ import { PartsPage, PartForm, PartDetail } from './pages/Parts';
 import { MorePage, KpiPage, OeePage } from './pages/Kpi';
 import { SafetyPage, PeoplePage, InspectionForm } from './pages/Safety';
 import { SettingsPage, DataPage, LabelsPage } from './pages/Settings';
+import { StatsPage } from './pages/Stats';
 
 // ---------------- Lock screen ----------------
 function Keypad({ onDigit, onDel, extra }: { onDigit: (d: string) => void; onDel: () => void; extra?: React.ReactNode }) {
@@ -353,6 +354,7 @@ export default function App() {
           <Route path="/parts/:id/edit" element={<PartForm />} />
           <Route path="/more" element={<MorePage />} />
           <Route path="/kpi" element={<KpiPage />} />
+          <Route path="/stats" element={<StatsPage />} />
           <Route path="/oee" element={<OeePage />} />
           <Route path="/safety" element={<SafetyPage />} />
           <Route path="/safety/inspection/new" element={<InspectionForm />} />

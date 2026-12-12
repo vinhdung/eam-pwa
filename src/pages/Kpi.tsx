@@ -17,6 +17,7 @@ export function MorePage() {
         <Row left={<span>🏭</span>} title="Danh mục xưởng" onClick={() => nav('/workshops')} />
       </Section>
       <Section title="Phân tích">
+        <Row left={<span>🧭</span>} title="Cơ cấu thiết bị: xuất xứ, chủng loại, tuổi" onClick={() => nav('/stats')} />
         <Row left={<span>📊</span>} title="KPI: MTBF, MTTR, Availability, chi phí" onClick={() => nav('/kpi')} />
         <Row left={<span>⏱</span>} title="OEE dây chuyền" onClick={() => nav('/oee')} />
       </Section>

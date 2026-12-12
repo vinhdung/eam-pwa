@@ -19,7 +19,11 @@ export interface Asset {
   parentId: number | null;
   code: string;
   name: string;
-  category?: string; // loại thiết bị
+  category?: string; // chủng loại
+  equipGroup?: string; // nhóm thiết bị
+  origin?: string; // xuất xứ (nước sản xuất)
+  source?: string; // hình thức tiếp nhận
+  opYear?: string; // năm đưa vào vận hành
   manufacturer?: string;
   model?: string;
   serial?: string;
@@ -299,6 +303,9 @@ export interface AppSettings {
   failureTypes: string[];
   strictGroups: string[];
   categories: string[];
+  groups: string[];
+  origins: string[];
+  sources: string[];
   hoursPerDay: number;
   autoLockMin: number;
   warnDays: number[]; // cảnh báo kiểm định
@@ -313,7 +320,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quality: DEFAULT_QUALITY,
   failureTypes: DEFAULT_FAILURE_TYPES,
   strictGroups: DEFAULT_STRICT_GROUPS,
-  categories: ['Máy cán', 'Máy ép lưu hóa', 'Máy luyện kín', 'Máy đùn', 'Máy tiện', 'Máy phay', 'Máy nén khí', 'Lò hơi', 'Tủ điện', 'Khác'],
+  categories: [
+    'Máy luyện kín (Banbury/Kneader)', 'Máy luyện hở 2 trục', 'Máy cán tráng', 'Máy đùn cao su', 'Máy ép lưu hóa', 'Nồi lưu hóa (autoclave)',
+    'Máy tiện', 'Máy phay', 'Máy khoan', 'Máy mài', 'Máy CNC', 'Máy hàn', 'Máy dập / ép thủy lực',
+    'Máy nén khí', 'Lò hơi', 'Lò nhiệt / lò sấy', 'Cầu trục / Palăng', 'Xe nâng',
+    'Trạm biến áp / Tủ điện', 'Máy phát điện', 'Tủ điều khiển PLC', 'Thiết bị đo kiểm', 'Khác'
+  ],
+  groups: ['Thiết bị công nghệ cao su', 'Máy công cụ cơ khí', 'Thiết bị áp lực, nhiệt', 'Thiết bị nâng hạ, vận chuyển', 'Thiết bị điện, động lực', 'Thiết bị tự động hóa, điều khiển', 'Thiết bị đo lường, thử nghiệm', 'Thiết bị phụ trợ'],
+  origins: ['Việt Nam', 'Nhật Bản', 'Đức', 'Hàn Quốc', 'Trung Quốc', 'Đài Loan', 'Mỹ', 'Ý', 'Pháp', 'Anh', 'Thụy Sĩ', 'Áo', 'Nga', 'Liên Xô (cũ)', 'Tiệp Khắc / Séc', 'Ba Lan', 'Ấn Độ', 'Thái Lan', 'Singapore', 'Khác'],
+  sources: ['Mua mới', 'Mua đã qua sử dụng', 'Đầu tư theo dự án', 'Điều chuyển nội bộ', 'Được cấp / viện trợ', 'Tự chế tạo / cải tiến', 'Khác'],
   hoursPerDay: 16,
   autoLockMin: 5,
   warnDays: [30, 15, 7],

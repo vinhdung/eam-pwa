@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import jsQR from 'jsqr';
-import { db, LEVEL_NAMES, type StoredFile, type PartUse, type Level } from '../db';
+import { db, setSetting, LEVEL_NAMES, type StoredFile, type PartUse, type Level } from '../db';
 import { buildPathMap, fmtSize, saveFile, shareOrDownload } from '../lib/util';
 import { Sheet, SearchBox, Row, Empty } from './ui';
 
@@ -288,5 +288,42 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
         </button>
       </div>
     </div>
+  );
+}
+
+// ---------- Select from editable catalog (settings list) ----------
+export function CatalogSelect({ value, onChange, options, settingKey, placeholder, addLabel }: {
+  value?: string;
+  onChange: (v: string | undefined) => void;
+  options: string[];
+  settingKey: 'categories' | 'groups' | 'origins' | 'sources' | 'strictGroups' | 'failureTypes';
+  placeholder?: string;
+  addLabel?: string;
+}) {
+  const list = value && !options.includes(value) ? [...options, value] : options;
+  return (
+    <select
+      value={value || ''}
+      onChange={async (e) => {
+        const v = e.target.value;
+        if (v === '__add') {
+          const name = prompt(addLabel || 'Thêm mục mới')?.trim();
+          if (name) {
+            if (!options.includes(name)) await setSetting(settingKey, [...options, name]);
+            onChange(name);
+          }
+          return;
+        }
+        onChange(v || undefined);
+      }}
+    >
+      <option value="">{placeholder || '—'}</option>
+      {list.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      <option value="__add">＋ Thêm mới…</option>
+    </select>
   );
 }

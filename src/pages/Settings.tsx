@@ -62,9 +62,24 @@ export function SettingsPage() {
           <ListEditor value={s.strictGroups} onChange={(v) => setSetting('strictGroups', v)} />
         </div>
       </Section>
-      <Section title="Loại thiết bị">
+      <Section title="Nhóm thiết bị">
+        <div style={{ padding: '4px 14px' }}>
+          <ListEditor value={s.groups} onChange={(v) => setSetting('groups', v)} />
+        </div>
+      </Section>
+      <Section title="Chủng loại thiết bị">
         <div style={{ padding: '4px 14px' }}>
           <ListEditor value={s.categories} onChange={(v) => setSetting('categories', v)} />
+        </div>
+      </Section>
+      <Section title="Xuất xứ (nước sản xuất)">
+        <div style={{ padding: '4px 14px' }}>
+          <ListEditor value={s.origins} onChange={(v) => setSetting('origins', v)} />
+        </div>
+      </Section>
+      <Section title="Hình thức tiếp nhận">
+        <div style={{ padding: '4px 14px' }}>
+          <ListEditor value={s.sources} onChange={(v) => setSetting('sources', v)} />
         </div>
       </Section>
       <Section title="Thông số tính toán">

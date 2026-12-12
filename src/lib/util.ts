@@ -228,3 +228,20 @@ export async function shareOrDownload(blob: Blob, name: string) {
   }
   download(blob, name);
 }
+
+// ---------- Tuổi thiết bị ----------
+export const yearOf = (s?: string) => {
+  if (!s) return undefined;
+  const m = String(s).match(/(19|20)\d{2}/);
+  return m ? Number(m[0]) : undefined;
+};
+export const opYearOf = (a: { opYear?: string; commissionDate?: string }) => yearOf(a.opYear) ?? yearOf(a.commissionDate);
+export const ageFrom = (y?: number) => (y ? Math.max(0, new Date().getFullYear() - y) : undefined);
+export const AGE_BUCKETS = [
+  { label: 'Dưới 5 năm', min: 0, max: 4 },
+  { label: '5 – 10 năm', min: 5, max: 10 },
+  { label: '11 – 20 năm', min: 11, max: 20 },
+  { label: '21 – 30 năm', min: 21, max: 30 },
+  { label: 'Trên 30 năm', min: 31, max: 999 }
+];
+export const ageBucket = (age?: number) => (age == null ? 'Chưa rõ' : AGE_BUCKETS.find((b) => age >= b.min && age <= b.max)!.label);

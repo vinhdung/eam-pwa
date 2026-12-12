@@ -7,8 +7,8 @@ import {
   type Asset, type AssetStatus, type Level, type Accessory, type BomItem
 } from '../db';
 import { Page, Section, Row, Field, Toggle, Badge, Empty, Segmented, Sheet, SearchBox, QualityBadge, useSettings, useToast } from '../components/ui';
-import { Files, AssetSelect } from '../components/widgets';
-import { buildPathMap, deleteAssetCascade, fmtDate, fmtDateTime, fmtNum, pmDue, daysFromToday } from '../lib/util';
+import { Files, AssetSelect, CatalogSelect } from '../components/widgets';
+import { buildPathMap, deleteAssetCascade, fmtDate, fmtDateTime, fmtNum, pmDue, daysFromToday, yearOf, opYearOf, ageFrom } from '../lib/util';
 import { assetKpi } from '../lib/kpi';
 import { STATUS_COLORS, dueText } from './Dashboard';
 import { ScanContext } from '../App';
@@ -47,7 +47,7 @@ export function AssetsPage() {
     const t = q.toLowerCase();
     list = assets.filter(
       (a) =>
-        (!t || [a.code, a.name, a.model, a.serial, a.manufacturer, a.category].join(' ').toLowerCase().includes(t)) &&
+        (!t || [a.code, a.name, a.model, a.serial, a.manufacturer, a.category, a.origin, a.equipGroup, a.year].join(' ').toLowerCase().includes(t)) &&
         (filter !== 'broken' || a.status === 'broken' || a.status === 'stopped') &&
         (filter !== 'strict' || a.strict)
     );
@@ -203,6 +203,9 @@ export function AssetForm() {
     if (!a.code.trim() || !a.name.trim()) return setToast('Cần nhập mã và tên');
     if (a.level > 1 && wsId == null) return setToast('Chọn xưởng chủ quản');
     if (a.level === 4 && byId.get(a.parentId!)?.level !== 3) return setToast('Chọn thiết bị chứa cụm này');
+    const y1 = yearOf(a.year), y2 = opYearOf(a), ny = new Date().getFullYear();
+    if ((y1 && y1 > ny) || (y2 && y2 > ny)) return setToast('Năm không được lớn hơn năm hiện tại');
+    if (y1 && y2 && y2 < y1) return setToast('Năm vận hành phải sau năm sản xuất');
     const dup = await db.assets.where('code').equals(a.code.trim()).first();
     if (dup && dup.id !== a.id) return setToast('Mã đã tồn tại');
     const rec = { ...a, code: a.code.trim(), name: a.name.trim(), updatedAt: now() };
@@ -296,14 +299,6 @@ export function AssetForm() {
 
       {isEquip && (
         <Section title="Kỹ thuật">
-          <Field label="Loại thiết bị">
-            <input list="cats" value={a.category || ''} onChange={(e) => set({ category: e.target.value })} />
-            <datalist id="cats">
-              {s.categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
           <Field label="Cấp chất lượng">
             <select value={a.qualityLevel || ''} onChange={(e) => set({ qualityLevel: e.target.value ? Number(e.target.value) : undefined })}>
               <option value="">—</option>
@@ -314,25 +309,59 @@ export function AssetForm() {
               ))}
             </select>
           </Field>
+          <Field label="Số serial">
+            <input value={a.serial || ''} onChange={(e) => set({ serial: e.target.value })} />
+          </Field>
+        </Section>
+      )}
+
+      {isEquip && (
+        <Section
+          title="Chủng loại, xuất xứ, niên hạn"
+          footer={(() => {
+            const sx = ageFrom(yearOf(a.year));
+            const vh = ageFrom(opYearOf(a));
+            return sx != null || vh != null ? `Tuổi thiết bị: ${sx != null ? `${sx} năm từ khi sản xuất` : '—'} · ${vh != null ? `${vh} năm vận hành` : '—'}` : 'Danh mục nhóm, chủng loại, xuất xứ sửa được ở Cài đặt.';
+          })()}
+        >
+          <Field label="Nhóm thiết bị">
+            <CatalogSelect value={a.equipGroup} onChange={(v) => set({ equipGroup: v })} options={s.groups} settingKey="groups" addLabel="Tên nhóm thiết bị mới" />
+          </Field>
+          <Field label="Chủng loại">
+            <CatalogSelect value={a.category} onChange={(v) => set({ category: v })} options={s.categories} settingKey="categories" addLabel="Tên chủng loại mới" />
+          </Field>
           <div className="two">
+            <Field label="Xuất xứ (nước sản xuất)">
+              <CatalogSelect value={a.origin} onChange={(v) => set({ origin: v })} options={s.origins} settingKey="origins" addLabel="Tên nước / xuất xứ mới" />
+            </Field>
             <Field label="Hãng sản xuất">
               <input value={a.manufacturer || ''} onChange={(e) => set({ manufacturer: e.target.value })} />
             </Field>
-            <Field label="Model">
+          </div>
+          <div className="two">
+            <Field label="Model / ký hiệu">
               <input value={a.model || ''} onChange={(e) => set({ model: e.target.value })} />
+            </Field>
+            <Field label="Hình thức tiếp nhận">
+              <CatalogSelect value={a.source} onChange={(v) => set({ source: v })} options={s.sources} settingKey="sources" />
             </Field>
           </div>
           <div className="two">
-            <Field label="Số serial">
-              <input value={a.serial || ''} onChange={(e) => set({ serial: e.target.value })} />
-            </Field>
             <Field label="Năm sản xuất">
-              <input value={a.year || ''} inputMode="numeric" onChange={(e) => set({ year: e.target.value })} />
+              <input value={a.year || ''} inputMode="numeric" placeholder="VD: 2012" onChange={(e) => set({ year: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })} />
+            </Field>
+            <Field label="Năm đưa vào vận hành">
+              <input value={a.opYear || ''} inputMode="numeric" placeholder="VD: 2014" onChange={(e) => set({ opYear: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })} />
             </Field>
           </div>
-          <Field label="Ngày đưa vào sử dụng">
-            <input type="date" value={a.commissionDate || ''} onChange={(e) => set({ commissionDate: e.target.value })} />
+          <Field label="Ngày đưa vào vận hành (nếu biết chính xác)">
+            <input type="date" value={a.commissionDate || ''} onChange={(e) => set({ commissionDate: e.target.value, opYear: e.target.value ? e.target.value.slice(0, 4) : a.opYear })} />
           </Field>
+        </Section>
+      )}
+
+      {isEquip && (
+        <Section title="Vận hành">
           <div className="two">
             <Field label="Giờ vận hành KH / ngày">
               <input type="number" inputMode="decimal" value={a.hoursPerDay ?? ''} onChange={(e) => set({ hoursPerDay: e.target.value ? Number(e.target.value) : undefined })} />
@@ -570,12 +599,15 @@ function InfoTab({ a, childCount }: { a: Asset; childCount: number }) {
         <dl className="kv">
           <dt>Mã</dt>
           <dd className="mono">{a.code}</dd>
-          {a.category && (<><dt>Loại</dt><dd>{a.category}</dd></>)}
+          {a.equipGroup && (<><dt>Nhóm</dt><dd>{a.equipGroup}</dd></>)}
+          {a.category && (<><dt>Chủng loại</dt><dd>{a.category}</dd></>)}
+          {a.origin && (<><dt>Xuất xứ</dt><dd>{a.origin}</dd></>)}
           {a.manufacturer && (<><dt>Hãng</dt><dd>{a.manufacturer}</dd></>)}
+          {a.source && (<><dt>Hình thức tiếp nhận</dt><dd>{a.source}</dd></>)}
           {a.model && (<><dt>Model</dt><dd>{a.model}</dd></>)}
           {a.serial && (<><dt>Serial</dt><dd>{a.serial}</dd></>)}
-          {a.year && (<><dt>Năm SX</dt><dd>{a.year}</dd></>)}
-          {a.commissionDate && (<><dt>Đưa vào SD</dt><dd>{fmtDate(a.commissionDate)}</dd></>)}
+          {a.year && (<><dt>Năm SX</dt><dd>{a.year} ({ageFrom(yearOf(a.year))} năm)</dd></>)}
+          {opYearOf(a) && (<><dt>Năm vận hành</dt><dd>{a.commissionDate ? fmtDate(a.commissionDate) : opYearOf(a)} ({ageFrom(opYearOf(a))} năm)</dd></>)}
           {a.location && (<><dt>Vị trí</dt><dd>{a.location}</dd></>)}
           {a.manager && (<><dt>Phụ trách</dt><dd>{a.manager}{a.phone ? ` · ${a.phone}` : ''}</dd></>)}
           {a.runHours != null && (<><dt>Giờ chạy</dt><dd>{fmtNum(a.runHours)} h ({fmtDate(a.runHoursAt)})</dd></>)}
